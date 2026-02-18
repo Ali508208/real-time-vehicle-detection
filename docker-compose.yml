@@ -1,0 +1,86 @@
+version: "3.9"
+
+services:
+  # ─────────────────────────── Infrastructure ────────────────────────────
+  mongo:
+    image: mongo:7
+    container_name: vd_mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: vd_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─────────────────────────── Node.js Backend ───────────────────────────
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: vd_server
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      MONGO_URI: mongodb://mongo:27017/vehicle_detection
+      REDIS_URL: redis://redis:6379
+      CLIENT_ORIGIN: http://localhost:5173
+      AI_ENGINE_URL: http://ai_engine:8001
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ─────────────────────────── Python AI Engine ──────────────────────────
+  ai_engine:
+    build:
+      context: ./ai-engine
+      dockerfile: Dockerfile
+    container_name: vd_ai_engine
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      VIDEO_SOURCE: "0"
+      NODE_BACKEND: http://server:3001
+      YOLO_MODEL: models/yolov8n.pt
+      CONFIDENCE: "0.4"
+      FPS: "25"
+      CAMERA_ID: cam-01
+    devices:
+      - /dev/video0:/dev/video0 # Webcam passthrough (Linux)
+    depends_on:
+      - server
+
+  # ─────────────────────────── React Dashboard ───────────────────────────
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: vd_client
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - server
+
+volumes:
+  mongo_data:

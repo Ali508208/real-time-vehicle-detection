@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.pt
+*.onnx
+ai-engine/.env
+
+# Node
+node_modules/
+server/.env
+dist/
+build/
+
+# Client
+client/.env
+client/dist/
+
+# Docker
+.DS_Store
+
+# IDE
+.vscode/
+*.log
